@@ -882,7 +882,7 @@ const JOIN=(()=>{const m=(location.hash||"").match(/join=(CW1\.[A-Za-z0-9_\-]+)/
 if(JOIN&&!IS_APP){const l=document.querySelector('link[rel="manifest"]');if(l)l.remove()}
 let deferredInstall=null;
 addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredInstall=e;setTimeout(showInstallGuide,50)});
-const APP_VERSION="7.15.7";
+const APP_VERSION="7.15.8";
 /* new-version check: on focus and every 5 min; shows an Update bar (never reloads on its own, so nothing unsaved is lost) */
 let UPD_SEEN="";async function updCheck(){try{if(!/^https?:/.test(location.protocol)||document.hidden)return;const r=await fetch(location.pathname.replace(/[^/]*$/,"")+"index.html?v="+Date.now(),{cache:"no-store"});const t=await r.text(),m=t.match(/APP_VERSION="([^"]+)"/);
   if(m&&m[1]!==APP_VERSION&&m[1]!==UPD_SEEN){UPD_SEEN=m[1];let b=document.getElementById("updbar");if(!b){b=document.createElement("div");b.id="updbar";document.body.appendChild(b)}
@@ -918,7 +918,7 @@ async function load(){
   DB=splitV(ls.get(KEY,null)||EMPTY());
 }
 /* outbox: merge small changes into one request, split very big ones, retry with back-off */
-const CHUNK=250;let FRESHAT=0,WSEQ=0;let INFLIGHT=false,RETRY=null,RDELAY=5000;
+const CHUNK=250;let FRESHAT=0,WSEQ=0,LASTJS="";let INFLIGHT=false,RETRY=null,RDELAY=5000;
 function queue(op){WSEQ++;if(op.action==="upsertMany"&&op.rows&&op.rows.length>CHUNK){for(let i=0;i<op.rows.length;i+=CHUNK)queue({...op,rows:op.rows.slice(i,i+CHUNK)});return}
   if(op.action==="removeMany"&&op.ids&&op.ids.length>CHUNK){for(let i=0;i<op.ids.length;i+=CHUNK)queue({...op,ids:op.ids.slice(i,i+CHUNK)});return}
   const last=OUT[OUT.length-1],canMerge=last&&!(INFLIGHT&&OUT.length===1)&&last.table===op.table&&last.action===op.action;
@@ -948,7 +948,7 @@ async function pull(){
   setSync("syncing");if(!DB.workers.length&&!DB.entries.length&&ls.get(K_CACHE,null)===null)render();
   const s0=WSEQ;
   try{const d=await api("getAll"); if(d.sheetUrl){CONN.s=d.sheetUrl;ls.set(K_CONN,CONN)} delete d.sheetUrl;
-      if(!OUT.length&&WSEQ===s0){DB=splitV(d);FRESHAT=Date.now();saveLocal();render();setTimeout(()=>rosterTick(true),50)}else if(WSEQ!==s0)setTimeout(pull,1500); setSync("idle");}
+      if(!OUT.length&&WSEQ===s0){const js=JSON.stringify(d);FRESHAT=Date.now();if(js!==LASTJS){LASTJS=js;DB=splitV(d);saveLocal();render()}setTimeout(()=>rosterTick(true),50)}else if(WSEQ!==s0)setTimeout(pull,1500); setSync("idle");}
   catch(e){setSync(e.server?"error":"offline");if($("#app .skw"))render()}
 }
 function setSync(s){SYNC.state=s;if(s==="idle")SYNC.at=new Date();if(s!=="syncing"&&document.querySelector("#app .skw"))setTimeout(render,0);const el=document.getElementById("sync");if(el)el.outerHTML=syncBadge()}
@@ -991,7 +991,7 @@ function wipeAll(){const t=prompt(online()?"This deletes EVERYTHING for every co
 async function replaceAll(d){DB=splitV(d);saveLocal();if(online()){OUT=[];queue({action:"replaceAll",db:joinV(DB)})}}
 let LASTPULL=0;const pullSoon=()=>{if(Date.now()-LASTPULL>15000){LASTPULL=Date.now();pull()}};
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")pullSoon()});
-setInterval(()=>{if(online()&&!document.hidden&&!document.querySelector(".sheet.on")&&!(WK&&WK.dirty)&&!(TD&&TD.dirty))pullSoon()},120000);
+setInterval(()=>{if(online()&&!document.hidden&&!document.querySelector(".sheet.on")&&!(WK&&WK.dirty)&&!(TD&&TD.dirty))pullSoon()},30000);
 window.addEventListener("online",()=>{RDELAY=5000;flush()});
 
 function seed(){
