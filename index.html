@@ -882,7 +882,7 @@ const JOIN=(()=>{const m=(location.hash||"").match(/join=(CW1\.[A-Za-z0-9_\-]+)/
 if(JOIN&&!IS_APP){const l=document.querySelector('link[rel="manifest"]');if(l)l.remove()}
 let deferredInstall=null;
 addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredInstall=e;setTimeout(showInstallGuide,50)});
-const APP_VERSION="7.15.3";
+const APP_VERSION="7.15.4";
 /* new-version check: on focus and every 5 min; shows an Update bar (never reloads on its own, so nothing unsaved is lost) */
 let UPD_SEEN="";async function updCheck(){try{if(!/^https?:/.test(location.protocol)||document.hidden)return;const r=await fetch(location.pathname.replace(/[^/]*$/,"")+"index.html?v="+Date.now(),{cache:"no-store"});const t=await r.text(),m=t.match(/APP_VERSION="([^"]+)"/);
   if(m&&m[1]!==APP_VERSION&&m[1]!==UPD_SEEN){UPD_SEEN=m[1];let b=document.getElementById("updbar");if(!b){b=document.createElement("div");b.id="updbar";document.body.appendChild(b)}
@@ -3280,7 +3280,7 @@ function addExtra(id){hideToast();const w=W(id),td=todayD();const X={why:"",typ:
   const tot=()=>X.typ==="fixed"?(+X.amt||0):(+X.rate||0)*(+X.hrs||0);
   const lbl=()=>{const[a,b]=rng();return a===b?dayLabel(a):rngLabel(a,b)};
   const draw=()=>{const[a,b]=rng();showSheet(`<h3>Extra pay · ${esc(w.name)}</h3><div class="lead">On top of their normal pay.</div>
-    <div class="f"><label>What is it for?</label><div class="opts" style="margin-bottom:8px">${["Supervisor","Bonus","Training","Travel","Other"].map(k=>`<button class="opt ${X.why===k?"on":""}" data-why="${k}">${k}</button>`).join("")}</div><input class="inp" id="xw" placeholder="Write the reason, e.g. Supervising Tempe" value="${esc(X.why)}"></div>
+    <div class="f"><label>What is it for?</label><div class="opts" style="margin-bottom:8px">${["Back pay","Supervisor","Bonus","Training","Travel","Other"].map(k=>`<button class="opt ${X.why===k?"on":""}" data-why="${k}">${k}</button>`).join("")}</div><input class="inp" id="xw" placeholder="Write the reason, e.g. Supervising Tempe" value="${esc(X.why)}"></div>
     <div class="f"><label>How much?</label><div class="pseg" style="margin:0 0 10px">${[["fixed","Fixed amount"],["hourly","By the hour"]].map(([k,l])=>`<button class="${X.typ===k?"on":""}" data-typ="${k}">${l}</button>`).join("")}</div>
     ${X.typ==="fixed"?`<input class="inp num" inputmode="decimal" id="xa" placeholder="$ amount, e.g. 300" value="${esc(X.amt)}">`:`<div class="two" style="gap:10px"><input class="inp num" inputmode="decimal" id="xr" placeholder="$ per hour" value="${esc(X.rate)}"><input class="inp num" inputmode="decimal" id="xh" placeholder="Total hours" value="${esc(X.hrs)}"></div>`}</div>
     <div class="f"><label>For when?</label><div class="pseg" style="margin:0 0 10px">${[["day","One day"],["week","A week"],["range","From – to"]].map(([k,l])=>`<button class="${X.when===k?"on":""}" data-when="${k}">${l}</button>`).join("")}</div>
