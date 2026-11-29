@@ -882,13 +882,13 @@ const JOIN=(()=>{const m=(location.hash||"").match(/join=(CW1\.[A-Za-z0-9_\-]+)/
 if(JOIN&&!IS_APP){const l=document.querySelector('link[rel="manifest"]');if(l)l.remove()}
 let deferredInstall=null;
 addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredInstall=e;setTimeout(showInstallGuide,50)});
-const APP_VERSION="7.15.6";
+const APP_VERSION="7.15.7";
 /* new-version check: on focus and every 5 min; shows an Update bar (never reloads on its own, so nothing unsaved is lost) */
 let UPD_SEEN="";async function updCheck(){try{if(!/^https?:/.test(location.protocol)||document.hidden)return;const r=await fetch(location.pathname.replace(/[^/]*$/,"")+"index.html?v="+Date.now(),{cache:"no-store"});const t=await r.text(),m=t.match(/APP_VERSION="([^"]+)"/);
   if(m&&m[1]!==APP_VERSION&&m[1]!==UPD_SEEN){UPD_SEEN=m[1];let b=document.getElementById("updbar");if(!b){b=document.createElement("div");b.id="updbar";document.body.appendChild(b)}
     b.innerHTML=`<span>New version ${m[1]} is ready</span><button onclick="updGo()">Update</button><button class="x" onclick="this.parentNode.remove()" aria-label="Later">✕</button>`}}catch(e){}}
-function updGo(){const go=()=>location.reload();(navigator.serviceWorker&&navigator.serviceWorker.getRegistration?navigator.serviceWorker.getRegistration().then(r=>r&&r.update()).catch(()=>{}):Promise.resolve()).finally(()=>setTimeout(go,300))}
-document.addEventListener("visibilitychange",()=>{if(!document.hidden)updCheck()});window.addEventListener("focus",updCheck);setInterval(updCheck,300000);setTimeout(updCheck,4000);
+function updGo(){const go=()=>location.replace(location.pathname+"?u="+Date.now()+location.hash);(navigator.serviceWorker&&navigator.serviceWorker.getRegistration?navigator.serviceWorker.getRegistration().then(r=>r&&r.update()).catch(()=>{}):Promise.resolve()).finally(()=>setTimeout(go,300))}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)updCheck()});window.addEventListener("focus",updCheck);setInterval(updCheck,300000);setTimeout(updCheck,1500);
 /* ============ data layer ============ */
 const TABLES=["clients","sites","workers","rates","entries","income"];
 const EMPTY=()=>({clients:[],sites:[],workers:[],rates:[],entries:[],income:[],roster:[],marks:[],meta:[]});
