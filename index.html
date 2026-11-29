@@ -882,7 +882,7 @@ const JOIN=(()=>{const m=(location.hash||"").match(/join=(CW1\.[A-Za-z0-9_\-]+)/
 if(JOIN&&!IS_APP){const l=document.querySelector('link[rel="manifest"]');if(l)l.remove()}
 let deferredInstall=null;
 addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredInstall=e;setTimeout(showInstallGuide,50)});
-const APP_VERSION="7.15.1";
+const APP_VERSION="7.15.2";
 /* new-version check: on focus and every 5 min; shows an Update bar (never reloads on its own, so nothing unsaved is lost) */
 let UPD_SEEN="";async function updCheck(){try{if(!/^https?:/.test(location.protocol)||document.hidden)return;const r=await fetch(location.pathname.replace(/[^/]*$/,"")+"index.html?v="+Date.now(),{cache:"no-store"});const t=await r.text(),m=t.match(/APP_VERSION="([^"]+)"/);
   if(m&&m[1]!==APP_VERSION&&m[1]!==UPD_SEEN){UPD_SEEN=m[1];let b=document.getElementById("updbar");if(!b){b=document.createElement("div");b.id="updbar";document.body.appendChild(b)}
@@ -3328,17 +3328,22 @@ function editWorker(id,openSup){hideToast();const w=W(id);let name=w.name,active
   draw()}
 async function fillZeroRates(list){const ch=[];list.forEach(({workerId,siteId,rate})=>{if(!(+rate>0))return;DB.entries.forEach(e=>{if(e.workerId===workerId&&e.siteId===siteId&&!e.paid&&isWork(e)&&!(+e.rate>0)&&!ch.some(x=>x.id===e.id))ch.push({...e,rate:+rate})})});
   if(!ch.length)return null;const old=ch.map(e=>({...DB.entries.find(x=>x.id===e.id)}));await putMany("entries",ch);return {n:ch.length,undo:async()=>putMany("entries",old)}}
-function editRate(rid){hideToast();const r=DB.rates.find(x=>x.id===rid);if(!r)return;let rate=r.rate;
-  showSheet(`<h3>${esc(W(r.workerId).name)}</h3><div class="lead">${esc(Sx(r.siteId).name)}</div>
-  <div class="f"><label>Pay rate ($ per hour)</label><input class="inp num" inputmode="decimal" id="rr" value="${+r.rate>0?r.rate:""}" placeholder="e.g. 28"></div>
-  ${(()=>{const n=DB.entries.filter(e=>e.workerId===r.workerId&&e.siteId===r.siteId&&!e.paid&&isWork(e)).length;return n?`<button class="toggle" style="width:100%;margin-bottom:8px" id="rfix"><span>Also fix ${n} unpaid ${n===1?"entry":"entries"} already saved</span><span class="sw"></span></button>`:""})()}
-  <div class="hint" id="rhint">New hours use the new rate. Hours already saved keep their old rate. Paid hours never change.</div>
+function editRate(rid){hideToast();const r=DB.rates.find(x=>x.id===rid);if(!r)return;let rate=+r.rate>0?+r.rate:0,from=todayD();const old=+r.rate||0;if(!(old>0)){const f0=DB.entries.filter(e=>e.workerId===r.workerId&&e.siteId===r.siteId&&!e.paid&&isWork(e)&&e.date).map(e=>e.date).sort()[0];if(f0)from=f0}
+  const mine=e=>e.workerId===r.workerId&&e.siteId===r.siteId&&isWork(e)&&e.date&&(!(old>0)||+e.rate===old||!(+e.rate>0));
+  const calc=()=>{const un=DB.entries.filter(e=>mine(e)&&!e.paid&&e.date>=from&&+e.rate!==rate),pd=old>0&&rate>old?DB.entries.filter(e=>mine(e)&&e.paid&&e.date>=from):[];return {un,pd,bp:pd.reduce((a,e)=>a+(+e.hours)*(rate-(+e.rate)),0)}};
+  const info=()=>{if(!(rate>0))return "Type the new rate.";const c=calc();return `${c.un.length?`${plural(c.un.length,"unpaid day")} from ${dayLabel(from)} will use ${money(rate)}. `:""}${c.bp>0?`<b>Back pay ${money(c.bp)}</b> for ${plural(c.pd.length,"day")} already paid at the old rate — added as extra pay in the next pay. `:""}${!c.un.length&&!(c.bp>0)?`New hours from ${dayLabel(from)} use ${money(rate)}. `:""}Days with a special rate (like carpet) don't change.`};
+  showSheet(`<h3>${esc(W(r.workerId).name)}</h3><div class="lead">${esc(Sx(r.siteId).name)}${old>0?` · now ${money(old)}/hr`:""}</div>
+  <div class="f"><label>Pay rate ($ per hour)</label><input class="inp num" inputmode="decimal" id="rr" value="${old>0?old:""}" placeholder="e.g. 28"></div>
+  <div class="f"><label>New rate starts from</label><input class="inp" type="date" id="rf" value="${from}"><div class="opts" style="margin-top:8px">${[["Today",todayD()],["Start of month",todayD().slice(0,7)+"-01"],["Last month",addM(todayD().slice(0,7),-1)+"-01"]].map(([l,d])=>`<button class="opt" data-rf="${d}">${l}</button>`).join("")}</div></div>
+  <div class="hint" id="rhint" style="margin-bottom:12px"></div>
   <button class="btn" id="rs">Save rate</button><button class="btn ghost" id="rd" style="color:var(--pay)">Remove this site from ${esc(W(r.workerId).name)}</button>`);
-  $("#rr").oninput=e=>rate=parseFloat(e.target.value)||0;
-  let fix=!(+r.rate>0);const fb=$("#rfix");if(fb&&fix){fb.querySelector(".sw").classList.add("on");$("#rhint").textContent="Unpaid hours already saved will use the new rate too. Paid hours never change."}if(fb)fb.onclick=()=>{fix=!fix;fb.querySelector(".sw").classList.toggle("on",fix);$("#rhint").textContent=fix?"Unpaid hours already saved will use the new rate too. Paid hours never change.":"New hours use the new rate. Hours already saved keep their old rate. Paid hours never change."};
-  $("#rs").onclick=async()=>{if(!(rate>0))return;await put("rates",{...r,rate});let ch=[];
-    if(fix){ch=DB.entries.filter(e=>e.workerId===r.workerId&&e.siteId===r.siteId&&!e.paid&&isWork(e)&&e.rate!==rate);const old=ch.map(e=>({...e}));if(ch.length)await putMany("entries",ch.map(e=>({...e,rate})));closeSheet();render();toast(`✓ Rate updated${ch.length?` · ${plural(ch.length,"entry")} fixed`:""}`,async()=>{await put("rates",r);if(old.length)await putMany("entries",old);render()});return}
-    closeSheet();render();toast("✓ Rate updated",async()=>{await put("rates",r);render()})};
+  const upd=()=>{$("#rhint").innerHTML=info()};upd();
+  $("#rr").oninput=e=>{rate=parseFloat(e.target.value)||0;upd()};$("#rf").onchange=e=>{if(e.target.value){from=e.target.value;upd()}};
+  document.querySelectorAll(".sheet.on [data-rf]").forEach(b=>b.onclick=()=>{from=b.dataset.rf;$("#rf").value=from;upd()});
+  $("#rs").onclick=async()=>{if(!(rate>0))return toast("Type the new rate");const c=calc(),oldE=c.un.map(e=>({...e}));await put("rates",{...r,rate});
+    if(c.un.length)await putMany("entries",c.un.map(e=>({...e,rate})));let bpE=null;
+    if(c.bp>0){const ds=c.pd.map(e=>e.date).sort(),td=todayD();bpE={id:uid(),workerId:r.workerId,siteId:r.siteId,date:td,month:td.slice(0,7),hours:1,rate:Math.round(c.bp*100)/100,paid:false,paidAt:"",notes:`Back pay · ${Sx(r.siteId).name} ${money(old)}→${money(rate)}/hr · ${rngLabel(ds[0],ds[ds.length-1])} (${fmtH(c.pd.reduce((a,e)=>a+ +e.hours,0))} hrs)`,createdAt:new Date().toISOString(),kind:"extra"};await put("entries",bpE)}
+    closeSheet();render();toast(`✓ Rate ${money(rate)}/hr${c.un.length?` · ${plural(c.un.length,"day")} updated`:""}${bpE?` · back pay ${money(bpE.rate)}`:""}`,async()=>{await put("rates",r);if(oldE.length)await putMany("entries",oldE);if(bpE)await del("entries",bpE.id);render()})};
   $("#rd").onclick=async()=>{await del("rates",r.id);closeSheet();render();toast("Site removed",async()=>{await put("rates",r);render()})}}
 function editClient(cid){hideToast();const c=C(cid);let name=c.name;const used=DB.sites.some(s=>s.clientId===cid)||DB.income.some(i=>i.clientId===cid);
   showSheet(`<h3>Edit client</h3><div class="f" style="margin-top:12px"><label>Client name</label><input class="inp" id="cn" value="${esc(name)}"></div>
