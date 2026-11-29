@@ -882,7 +882,7 @@ const JOIN=(()=>{const m=(location.hash||"").match(/join=(CW1\.[A-Za-z0-9_\-]+)/
 if(JOIN&&!IS_APP){const l=document.querySelector('link[rel="manifest"]');if(l)l.remove()}
 let deferredInstall=null;
 addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredInstall=e;setTimeout(showInstallGuide,50)});
-const APP_VERSION="7.15.0";
+const APP_VERSION="7.15.1";
 /* new-version check: on focus and every 5 min; shows an Update bar (never reloads on its own, so nothing unsaved is lost) */
 let UPD_SEEN="";async function updCheck(){try{if(!/^https?:/.test(location.protocol)||document.hidden)return;const r=await fetch(location.pathname.replace(/[^/]*$/,"")+"index.html?v="+Date.now(),{cache:"no-store"});const t=await r.text(),m=t.match(/APP_VERSION="([^"]+)"/);
   if(m&&m[1]!==APP_VERSION&&m[1]!==UPD_SEEN){UPD_SEEN=m[1];let b=document.getElementById("updbar");if(!b){b=document.createElement("div");b.id="updbar";document.body.appendChild(b)}
@@ -918,8 +918,8 @@ async function load(){
   DB=splitV(ls.get(KEY,null)||EMPTY());
 }
 /* outbox: merge small changes into one request, split very big ones, retry with back-off */
-const CHUNK=250;let INFLIGHT=false,RETRY=null,RDELAY=5000;
-function queue(op){if(op.action==="upsertMany"&&op.rows&&op.rows.length>CHUNK){for(let i=0;i<op.rows.length;i+=CHUNK)queue({...op,rows:op.rows.slice(i,i+CHUNK)});return}
+const CHUNK=250;let FRESHAT=0,WSEQ=0;let INFLIGHT=false,RETRY=null,RDELAY=5000;
+function queue(op){WSEQ++;if(op.action==="upsertMany"&&op.rows&&op.rows.length>CHUNK){for(let i=0;i<op.rows.length;i+=CHUNK)queue({...op,rows:op.rows.slice(i,i+CHUNK)});return}
   if(op.action==="removeMany"&&op.ids&&op.ids.length>CHUNK){for(let i=0;i<op.ids.length;i+=CHUNK)queue({...op,ids:op.ids.slice(i,i+CHUNK)});return}
   const last=OUT[OUT.length-1],canMerge=last&&!(INFLIGHT&&OUT.length===1)&&last.table===op.table&&last.action===op.action;
   if(canMerge&&op.action==="upsertMany"&&last.rows.length+op.rows.length<=CHUNK){const m=new Map(last.rows.map(r=>[r.id,r]));op.rows.forEach(r=>m.set(r.id,r));last.rows=[...m.values()]}
@@ -946,8 +946,9 @@ async function pull(){
   if(!online())return;
   await flush(); if(OUT.length)return;
   setSync("syncing");if(!DB.workers.length&&!DB.entries.length&&ls.get(K_CACHE,null)===null)render();
+  const s0=WSEQ;
   try{const d=await api("getAll"); if(d.sheetUrl){CONN.s=d.sheetUrl;ls.set(K_CONN,CONN)} delete d.sheetUrl;
-      if(!OUT.length){DB=splitV(d);saveLocal();render();setTimeout(()=>rosterTick(true),50)} setSync("idle");}
+      if(!OUT.length&&WSEQ===s0){DB=splitV(d);FRESHAT=Date.now();saveLocal();render();setTimeout(()=>rosterTick(true),50)}else if(WSEQ!==s0)setTimeout(pull,1500); setSync("idle");}
   catch(e){setSync(e.server?"error":"offline");if($("#app .skw"))render()}
 }
 function setSync(s){SYNC.state=s;if(s==="idle")SYNC.at=new Date();if(s!=="syncing"&&document.querySelector("#app .skw"))setTimeout(render,0);const el=document.getElementById("sync");if(el)el.outerHTML=syncBadge()}
@@ -1229,7 +1230,7 @@ const markOf=(w,sid,d)=>(DB.marks||[]).find(m=>m.workerId===w&&m.siteId===sid&&m
 const workAt=(w,sid,d)=>DB.entries.filter(e=>e.workerId===w&&e.siteId===sid&&e.date===d&&isWork(e));
 const mkEntry=(id,w,sid,d,h,rate,notes)=>({id,date:d,month:d.slice(0,7),workerId:w,siteId:sid,hours:h,rate,paid:false,paidAt:"",notes:notes||"",createdAt:new Date().toISOString(),kind:"work"});
 let RTICK=0,RBUSY=false;
-async function rosterTick(force){if(RBUSY||!(DB.roster||[]).length)return;const now=Date.now();if(!force&&now-RTICK<60000)return;RTICK=now;RBUSY=true;
+async function rosterTick(force){if(RBUSY||!(DB.roster||[]).length)return;if(online()&&Date.now()-FRESHAT>90000){if(force)pull();return}const now=Date.now();if(!force&&now-RTICK<60000)return;RTICK=now;RBUSY=true;
   try{const thru=doneThru(),rows=[],rupd=[],made=new Set();
   for(const r of DB.roster){const I=rInfo(r),w=W(r.workerId);if(!w||!w.id||w.active===false)continue;
     let d=I.upto&&I.upto>=I.from?addD(I.upto,1):I.from;const end=I.to&&I.to<thru?I.to:thru;if(d>end)continue;
@@ -2810,7 +2811,7 @@ function payPage(){if(PR.mode!=="period")prPeriodInit();
     ${old.length?`<button class="paylate ${PR.old?"on":""}" onclick="PR.old=!PR.old;PR.off=new Set();render()"><span>${PR.old?`Includes ${money(oldAmt)} from before ${dayLabel(PR.from).replace(/^\w+ /,"")} that wasn't paid · tap to leave it out`:`Left out: ${money(oldAmt)} from before ${dayLabel(PR.from).replace(/^\w+ /,"")} · tap to include`}</span></button>`:""}
   </div>
   ${gs.length?`<div class="sec"><h2>Who gets paid</h2><button class="link" onclick="PR.off=PR.off.size?new Set():new Set(prGroups().map(x=>x.id));render()">${PR.off.size?"Select all":"Select none"}</button></div>`:""}
-  <div class="list">${gs.length?gs.map(x=>`<div class="row"><div class="row tap" style="padding:0;border:0;flex:1;min-width:0" onclick="PR.off.has('${x.id}')?PR.off.delete('${x.id}'):PR.off.add('${x.id}');render()"><div class="box ${PR.off.has(x.id)?"":"on"}">${PR.off.has(x.id)?"":ICON.check}</div>${av(W(x.id).name)}<div class="main"><div class="t1">${esc(W(x.id).name)}</div><div class="t2">${fmtH(x.h)} hrs</div></div><div class="amt num">${money(x.amt)}</div></div><button class="link" style="padding:8px 0 8px 8px" onclick="paySlip('${x.id}')">Slip</button></div>`).join(""):`<div class="empty"><div class="e" style="color:var(--ok)">${ICON.party}</div>Nothing to pay for these dates</div>`}</div>
+  <div class="list">${gs.length?gs.map(x=>`<div class="row"><div class="row tap" style="padding:0;border:0;flex:1;min-width:0" onclick="PR.off.has('${x.id}')?PR.off.delete('${x.id}'):PR.off.add('${x.id}');render()"><div class="box ${PR.off.has(x.id)?"":"on"}">${PR.off.has(x.id)?"":ICON.check}</div>${av(W(x.id).name)}<div class="main"><div class="t1">${esc(W(x.id).name)}</div><div class="t2">${(()=>{const ds=x.es.filter(e=>e.date).map(e=>e.date).sort(),lp=DB.entries.filter(e=>e.workerId===x.id&&e.paid&&e.date&&isWork(e)).map(e=>e.date).sort().pop();return `${fmtH(x.h)} hrs${ds.length?` · ${ds[0]===ds[ds.length-1]?dayLabel(ds[0]):rngLabel(ds[0],ds[ds.length-1])}`:""}${lp&&lp>=PR.from&&!x.es.some(e=>e.date&&e.date<=lp&&isWork(e))?`<br><span style="color:var(--ok)">Paid up to ${dayLabel(lp)} · these are new days</span>`:""}`})()}</div></div><div class="amt num">${money(x.amt)}</div></div><button class="link" style="padding:8px 0 8px 8px" onclick="paySlip('${x.id}')">Slip</button></div>${(()=>{const lp=DB.entries.filter(e=>e.workerId===x.id&&e.paid&&e.date&&isWork(e)).map(e=>e.date).sort().pop(),n=lp?x.es.filter(e=>e.date&&e.date<=lp&&isWork(e)).length:0;return n?`<button class="row tap" style="width:100%;text-align:left;background:#FDECEC;color:#B3261E;font-size:13.5px;font-weight:600;padding:10px 14px" onclick="payInside('${x.id}')">⚠ ${esc(W(x.id).name.split(" ")[0])}: ${plural(n,"day")} inside dates already paid (up to ${dayLabel(lp)}). May be paid already — tap to check ›</button>`:""})()}`).join(""):`<div class="empty"><div class="e" style="color:var(--ok)">${ICON.party}</div>Nothing to pay for these dates</div>`}</div>
   ${payDupBar()}
   ${pastPays()}
   ${gs.length?`<div style="height:84px"></div><div class="tdbar"><button class="btn" ${on.length?"":"disabled"} onclick="doPayRun()">I've paid ${on.length===1?esc(W(on[0].id).name.split(" ")[0]):plural(on.length,"person")} · ${money(tot)}</button></div>`:""}`;
@@ -2840,6 +2841,12 @@ async function doPayRun(){{const on0=prGroups().filter(x=>!PR.off.has(x.id)),ex=
   if(!confirmBox(`Mark ${plural(on.length,"person")} as paid — ${money(tot)}?`))return;
   const per=PR.mode==="period",prevPT=payTo(),newTo=PR.to,full=on.length===prGroups().length;await putMany("entries",rows);if(per&&full)await setPayTo(newTo,prevPT||"");PR.off=new Set();if(per){PR.old=false;prPeriodInit()}render();
   toast(`✓ ${plural(on.length,"person")} paid · ${money(tot)}${per?" · up to "+dayLabel(newTo):""}`,async()=>{await putMany("entries",before);if(per)await setPayTo(prevPT||newTo,"");if(per)prPeriodInit();render()});billNudge(rows)}
+function payInside(wid){const x=prGroups().find(g=>g.id===wid);if(!x)return;const lp=DB.entries.filter(e=>e.workerId===wid&&e.paid&&e.date&&isWork(e)).map(e=>e.date).sort().pop(),es=x.es.filter(e=>e.date&&e.date<=lp&&isWork(e)).sort((a,b)=>a.date.localeCompare(b.date));
+  const near=e=>{const ps=DB.entries.filter(o=>o.workerId===wid&&o.paid&&o.date&&isWork(o));const b=ps.filter(o=>o.date<=e.date).sort((a,b)=>b.date.localeCompare(a.date))[0],a2=ps.filter(o=>o.date>=e.date).sort((a,b)=>a.date.localeCompare(b.date))[0];return (a2&&a2.paidAt)||(b&&b.paidAt)||todayD()};
+  showSheet(`<h3>${esc(W(wid).name)} · check these days</h3><div class="lead">${esc(W(wid).name.split(" ")[0])} was already paid for days after these, so these were probably paid too. This can happen when another phone or laptop was out of date.</div>
+  <div class="list" style="margin-bottom:12px">${es.map(e=>`<div class="row"><div class="main"><div class="t1">${dayLabel(e.date)} · ${esc(Sx(e.siteId).name)}</div><div class="t2">${fmtH(e.hours)} hrs · days around it paid ${dayLabel(near(e))}</div></div><div class="amt num">${money(wage(e))}</div></div>`).join("")}</div>
+  <button class="btn" id="pim">Yes, they were paid — mark as paid</button><button class="btn ghost" onclick="closeSheet()">No, keep them to pay</button>`);
+  $("#pim").onclick=async()=>{const before=es.map(e=>({...e}));await putMany("entries",es.map(e=>({...e,paid:true,paidAt:near(e)})));closeSheet();render();toast(`✓ ${plural(es.length,"day")} marked as paid`,async()=>{await putMany("entries",before);render()})}}
 async function paySlip(wid){const x=prGroups().find(g=>g.id===wid);if(!x)return;
   const lines=x.es.slice().sort((a,b)=>sortKey(a).localeCompare(sortKey(b))).map(e=>`${e.date?dayLabel(e.date):mLabel(e.month)} · ${Sx(e.siteId).name}${isWork(e)?"":" ("+KIND[e.kind]+")"} · ${e.hours} hrs × ${money(e.rate)} = ${money(wage(e))}`);
   const text=`Pay summary — ${W(wid).name}\n${prLabel()}\n\n${lines.join("\n")}\n\nTotal hours: ${x.h}\nTotal pay: ${money(x.amt)}`;
