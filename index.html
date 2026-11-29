@@ -882,7 +882,7 @@ const JOIN=(()=>{const m=(location.hash||"").match(/join=(CW1\.[A-Za-z0-9_\-]+)/
 if(JOIN&&!IS_APP){const l=document.querySelector('link[rel="manifest"]');if(l)l.remove()}
 let deferredInstall=null;
 addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredInstall=e;setTimeout(showInstallGuide,50)});
-const APP_VERSION="7.15.5";
+const APP_VERSION="7.15.6";
 /* new-version check: on focus and every 5 min; shows an Update bar (never reloads on its own, so nothing unsaved is lost) */
 let UPD_SEEN="";async function updCheck(){try{if(!/^https?:/.test(location.protocol)||document.hidden)return;const r=await fetch(location.pathname.replace(/[^/]*$/,"")+"index.html?v="+Date.now(),{cache:"no-store"});const t=await r.text(),m=t.match(/APP_VERSION="([^"]+)"/);
   if(m&&m[1]!==APP_VERSION&&m[1]!==UPD_SEEN){UPD_SEEN=m[1];let b=document.getElementById("updbar");if(!b){b=document.createElement("div");b.id="updbar";document.body.appendChild(b)}
@@ -2482,16 +2482,17 @@ function peoplePage(){
   });
   if(state.filter==="owed") ws=ws.filter(w=>owed[w.id]);
   if(state.filter==="paid") ws=ws.filter(w=>!owed[w.id]&&!nrw[w.id]&&hasE.has(w.id));
-  ws.sort((a,b)=>(owed[b.id]||0)-(owed[a.id]||0)||a.name.localeCompare(b.name));
+  const hasR=new Set([...DB.rates.filter(r=>+r.rate>0).map(r=>r.workerId),...DB.workers.filter(fixSup).map(w=>w.id)]),hasRo=new Set((DB.roster||[]).map(r=>r.workerId)),unset=w=>!hasR.has(w.id)||!!nrw[w.id]||(!hasE.has(w.id)&&!hasRo.has(w.id));
+  ws.sort((a,b)=>(unset(a)-unset(b))||(owed[b.id]||0)-(owed[a.id]||0)||a.name.localeCompare(b.name));const firstUnset=ws.findIndex(unset),nUnset=ws.filter(unset).length;
   const nOwed=DB.workers.filter(w=>owed[w.id]).length;
   if(!DB.workers.length)return teamEmpty(ICON.people,"No workers yet","Add the people who work for you, and what you pay them.","+ Add a worker","openAdd('worker')");
   return `${teamSeg()}
     <div class="search">${ICON.search}<input id="q" type="search" enterkeyhint="search" placeholder="Search name, site or client" value="${esc(state.q)}" oninput="state.q=this.value;state.focusSearch=true;render()" autocomplete="off"></div>
     <div class="chips">${[["all","Everyone"],["owed",`To pay · ${nOwed}`],["paid","Paid"]].map(([k,l])=>`<button class="chip ${state.filter===k?"on":""}" onclick="state.filter='${k}';render()">${l}</button>`).join("")}</div>
-    <div class="list" style="margin-top:14px">${ws.length?ws.map(w=>{
+    <div class="list" style="margin-top:14px">${ws.length?ws.map((w,wi)=>{
       const sites=[...(isSup(w)?[w.payType==="fixed"?`Supervisor · ${money(w.salary)} per ${PERW[w.salaryPer]}`:"Supervisor"]:[]),...DB.rates.filter(r=>r.workerId===w.id&&r.siteId!==SUP).map(r=>Sx(r.siteId).name)];
-      return `<div class="row tap" onclick="openPerson('${w.id}')">${av(w.name)}<div class="main"><div class="t1">${hl(w.name,q)}</div><div class="t2">${sites.length?sites.map(s=>hl(s,q)).join(", "):"No site yet"}</div></div>
-        ${owed[w.id]?`<div class="amt num" style="color:var(--pay)">${money(owed[w.id])}<small>to pay</small></div>`:nrw[w.id]?`<span class="tag warn">Set rate</span>`:hasE.has(w.id)?`<span class="tag ok">Paid</span>`:`<span class="tag mut">No hours yet</span>`}${ICON.chev}</div>`}).join(""):`<div class="empty"><div class="e" style="color:var(--mut)">${ICON.find}</div>${!DB.workers.length?`No workers yet<br><button class="link" onclick="openAdd('worker')">+ Add your first worker</button>`:state.q?`No one matches “${esc(state.q)}”`:"No one in this list"}</div>`}</div>
+      return `${wi===firstUnset&&wi>0?`</div><div class="sec" style="margin-top:18px"><h2 style="font-size:16px">Not set up yet · ${nUnset}</h2></div><div class="hint" style="margin:-4px 4px 8px">No pay rate or no hours yet. Tap to finish.</div><div class="list">`:""}<div class="row tap" onclick="openPerson('${w.id}')">${av(w.name)}<div class="main"><div class="t1">${hl(w.name,q)}</div><div class="t2">${sites.length?sites.map(s=>hl(s,q)).join(", "):"No site yet"}</div></div>
+        ${owed[w.id]?`<div class="amt num" style="color:var(--pay)">${money(owed[w.id])}<small>to pay</small></div>`:nrw[w.id]||!hasR.has(w.id)?`<span class="tag warn">Set rate</span>`:hasE.has(w.id)?`<span class="tag ok">Paid</span>`:`<span class="tag mut">No hours yet</span>`}${ICON.chev}</div>`}).join(""):`<div class="empty"><div class="e" style="color:var(--mut)">${ICON.find}</div>${!DB.workers.length?`No workers yet<br><button class="link" onclick="openAdd('worker')">+ Add your first worker</button>`:state.q?`No one matches “${esc(state.q)}”`:"No one in this list"}</div>`}</div>
     ${DB.workers.length?`<button class="btn" style="margin-top:14px" onclick="openAdd('worker')">+ New worker</button>`:""}`;
 }
 function hl(text,q){const t=esc(text); if(!q)return t; const i=text.toLowerCase().indexOf(q); if(i<0)return t; return esc(text.slice(0,i))+`<mark style="background:var(--hl);color:inherit;border-radius:3px">${esc(text.slice(i,i+q.length))}</mark>`+esc(text.slice(i+q.length))}
