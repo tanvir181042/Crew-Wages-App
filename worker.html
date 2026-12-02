@@ -69,6 +69,8 @@ const fh=h=>(Math.round(h*100)/100).toString();
 const tm=iso=>new Date(iso).toLocaleTimeString("en-AU",{hour:"numeric",minute:"2-digit"});
 // link: worker.html#u=<script url>&w=<worker id>
 (function(){const h=new URLSearchParams(location.hash.slice(1));if(h.get("u")&&h.get("w")){const c=LS.get("hz_w")||{};if(c.w!==h.get("w"))LS.set("hz_w",{u:h.get("u"),w:h.get("w")});}const c=LS.get("hz_w")||{};if(c.u&&c.w&&!location.hash)history.replaceState(null,"",location.pathname+"#u="+encodeURIComponent(c.u)+"&w="+encodeURIComponent(c.w))})();
+const WV="w3";async function wUpd(){try{const t=await(await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"})).text();const m=t.match(/const WV="([^"]+)"/);if(m&&m[1]!==WV)location.replace(location.pathname+"?u="+Date.now()+location.hash)}catch(e){}}
+setTimeout(wUpd,1500);document.addEventListener("visibilitychange",()=>{if(!document.hidden)wUpd()});
 let C=LS.get("hz_w")||{},ME=LS.get("hz_me"),TAB="today",BUSY=false,TICK=null;
 if(!LS.get("hz_dev"))LS.set("hz_dev",Math.random().toString(36).slice(2)+Date.now().toString(36));
 const DEV=LS.get("hz_dev");
