@@ -13,7 +13,8 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,sans-serif}
 button{font:inherit;cursor:pointer}
-.wrap{max-width:480px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 24px) 16px 120px;min-height:100vh}
+.wrap{max-width:480px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 24px) 16px calc(env(safe-area-inset-bottom) + 128px);min-height:100vh}
+body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);background:var(--bg);z-index:6}
 h1{margin:2px 0 0;font-size:28px;font-weight:800;letter-spacing:-.4px}
 .sub{font-size:14px;color:var(--mut)}
 .card{background:var(--card);border-radius:16px;box-shadow:0 1px 2px rgba(0,0,0,.06);padding:16px;margin-top:12px}
