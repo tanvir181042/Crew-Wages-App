@@ -882,7 +882,7 @@ const JOIN=(()=>{const m=(location.hash||"").match(/join=(CW1\.[A-Za-z0-9_\-]+)/
 if(JOIN&&!IS_APP){const l=document.querySelector('link[rel="manifest"]');if(l)l.remove()}
 let deferredInstall=null;
 addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredInstall=e;setTimeout(showInstallGuide,50)});
-const APP_VERSION="7.16.0";
+const APP_VERSION="7.16.1";
 /* new-version check: on focus and every 5 min; shows an Update bar (never reloads on its own, so nothing unsaved is lost) */
 let UPD_SEEN="";async function updCheck(){try{if(!/^https?:/.test(location.protocol)||document.hidden)return;const r=await fetch(location.pathname.replace(/[^/]*$/,"")+"index.html?v="+Date.now(),{cache:"no-store"});const t=await r.text(),m=t.match(/APP_VERSION="([^"]+)"/);
   if(m&&m[1]!==APP_VERSION&&m[1]!==UPD_SEEN){UPD_SEEN=m[1];let b=document.getElementById("updbar");if(!b){b=document.createElement("div");b.id="updbar";document.body.appendChild(b)}
@@ -1234,11 +1234,11 @@ const mkEntry=(id,w,sid,d,h,rate,notes)=>({id,date:d,month:d.slice(0,7),workerId
 let RTICK=0,RBUSY=false;
 async function rosterTick(force){if(RBUSY||!(DB.roster||[]).length)return;if(online()&&Date.now()-FRESHAT>90000){if(force)pull();return}const now=Date.now();if(!force&&now-RTICK<60000)return;RTICK=now;RBUSY=true;
   try{const thru=doneThru(),rows=[],rupd=[],made=new Set();
-  for(const r of DB.roster){const I=rInfo(r),w=W(r.workerId);if(!w||!w.id||w.active===false||w.appOn)continue;
+  for(const r of DB.roster){const I=rInfo(r),w=W(r.workerId);if(!w||!w.id||w.active===false||(WAPP&&w.appOn))continue;
     let d=I.upto&&I.upto>=I.from?addD(I.upto,1):I.from;const end=I.to&&I.to<thru?I.to:thru;if(d>end)continue;
     for(;d<=end;d=addD(d,1)){if(!I.d.includes(parseD(d).getDay()))continue;const M=mInfo(markOf(r.workerId,r.siteId,d)),h=M.h!=null?+M.h:I.h;
       if(M.x)continue;
-      if(M.by){if(W(M.by).appOn)continue;const id="r_"+M.by+"_"+r.siteId+"_"+d;if(!made.has(id)&&!workAt(M.by,r.siteId,d).length&&h>0){made.add(id);rows.push(mkEntry(id,M.by,r.siteId,d,h,+M.r>0?+M.r:covRate(M.by,r.siteId,r.workerId),"Cover for "+W(r.workerId).name))}continue}
+      if(M.by){if(WAPP&&W(M.by).appOn)continue;const id="r_"+M.by+"_"+r.siteId+"_"+d;if(!made.has(id)&&!workAt(M.by,r.siteId,d).length&&h>0){made.add(id);rows.push(mkEntry(id,M.by,r.siteId,d,h,+M.r>0?+M.r:covRate(M.by,r.siteId,r.workerId),"Cover for "+W(r.workerId).name))}continue}
       const id="r_"+r.workerId+"_"+r.siteId+"_"+d;if(made.has(id)||workAt(r.workerId,r.siteId,d).length||!(h>0))continue;made.add(id);rows.push(mkEntry(id,r.workerId,r.siteId,d,h,+M.r>0?+M.r:rateOf(r.workerId,r.siteId),M.n||"Roster"))}
     rupd.push({...r,notes:JSON.stringify({d:I.d,to:I.to,upto:end})})}
   if(rows.length)await putMany("entries",rows);if(rupd.length)await putMany("roster",rupd);if(rows.length)render()}finally{RBUSY=false}}
@@ -2435,13 +2435,14 @@ function unpaidRng(wid){const ds=DB.entries.filter(e=>(!wid||e.workerId===wid)&&
 function lastPaid(wid){const ps=DB.entries.filter(e=>(!wid||e.workerId===wid)&&e.paid&&e.paidAt);if(!ps.length)return null;const la=ps.map(e=>e.paidAt.slice(0,10)).sort().pop(),ws=ps.filter(e=>e.paidAt.slice(0,10)===la&&e.date).map(e=>e.date).sort();return {on:la,from:ws[0],to:ws[ws.length-1]}}
 
 /* ---------- worker app (manager side) ---------- */
-const appWorkers=()=>DB.workers.filter(w=>w.appOn&&w.active!==false);
-const pendIds=()=>{const s=new Set();(DB.payreqs||[]).forEach(p=>{if(p.status==="sent"||p.status==="notreceived")String(p.entryIds||"").split(",").forEach(x=>x&&s.add(x))});return s};
+const WAPP=false;// worker app paused
+const appWorkers=()=>DB.workers.filter(w=>WAPP&&w.appOn&&w.active!==false);
+const pendIds=()=>{const s=new Set();if(!WAPP)return s;(DB.payreqs||[]).forEach(p=>{if(p.status==="sent"||p.status==="notreceived")String(p.entryIds||"").split(",").forEach(x=>x&&s.add(x))});return s};
 const kmS=m=>m<0||m==null?"":m>=1000?(m/1000).toFixed(1)+" km":Math.round(m)+" m";
 const hm=iso=>iso?new Date(iso).toLocaleTimeString("en-AU",{hour:"numeric",minute:"2-digit"}):"";
 async function sha256hex(t){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
 const wappLink=id=>new URL("worker.html",location.href.split("#")[0].split("?")[0]).href+"#u="+encodeURIComponent(CONN&&CONN.u||"")+"&w="+encodeURIComponent(id);
-function wappCard(id){const w=W(id);if(w.active===false)return "";
+function wappCard(id){if(!WAPP)return "";const w=W(id);if(w.active===false)return "";
   if(!online())return `<div class="card" style="margin-top:12px;padding:14px 16px"><div class="t1" style="font-weight:700">Worker app</div><div class="t2" style="color:var(--mut);font-size:13.5px">Connect your Google Sheet first (Settings) to give ${esc(w.name.split(" ")[0])} the worker app.</div></div>`;
   const sh=(DB.shifts||[]).filter(s=>s.workerId===id).sort((a,b)=>(b.startAt||"").localeCompare(a.startAt||""))[0];
   return `<div class="card" style="margin-top:12px;padding:14px 16px;display:flex;align-items:center;gap:12px"><div style="flex:1;min-width:0"><div style="font-weight:700">Worker app ${w.appOn?`<span class="tag ok" style="margin-left:6px">On</span>`:`<span class="tag mut" style="margin-left:6px">Off</span>`}</div>
@@ -2470,7 +2471,7 @@ const shiftH=s=>{const e=DB.entries.find(x=>x.id===s.entryId);return e?+e.hours:
 const sFlags=s=>s.note==="ok"?[]:String(s.flags||"").split(",").filter(f=>f&&FLAGTXT[f]&&!(f==="short"&&s.flags.includes("autoend")));
 function notStarted(d){const out=[],td=todayD();appWorkers().forEach(w=>{const sites=new Set(DB.roster.filter(r=>r.workerId===w.id).map(r=>r.siteId));sites.forEach(sid=>{const M=mInfo(markOf(w.id,sid,d));if(M.x||M.by)return;if(rosterH(w.id,sid,d)>0&&!(DB.shifts||[]).some(s=>s.workerId===w.id&&s.siteId===sid&&s.date===d))out.push({w:w.id,sid,h:rosterH(w.id,sid,d)})})});
   (DB.marks||[]).filter(m=>m.date===d).forEach(m=>{const M=mInfo(m);if(M.by&&W(M.by).appOn&&!(DB.shifts||[]).some(s=>s.workerId===M.by&&s.siteId===m.siteId&&s.date===d))out.push({w:M.by,sid:m.siteId,h:+M.h||0,cover:m.workerId})});return out}
-function shiftProblems(){const out=[],td=todayD();if(!appWorkers().length&&!(DB.leaves||[]).length&&!(DB.payreqs||[]).length)return out;
+function shiftProblems(){const out=[],td=todayD();if(!WAPP)return out;if(!appWorkers().length&&!(DB.leaves||[]).length&&!(DB.payreqs||[]).length)return out;
   const iss=(DB.shifts||[]).filter(s=>s.date>=addD(td,-7)&&sFlags(s).length);
   if(iss.length)out.push({type:"shift",go:"go('shifts')",text:`${plural(iss.length,"shift")} to check (location or times)`});
   (DB.leaves||[]).filter(l=>l.status==="pending").forEach(l=>out.push({type:"leave",go:`leaveReview('${l.id}')`,text:`${W(l.workerId).name} asks for time off · ${l.from===l.to?dayLabel(l.from):rngLabel(l.from,l.to)}`}));
@@ -2512,7 +2513,7 @@ function leaveReview(id){const l=(DB.leaves||[]).find(x=>x.id===id);if(!l)return
 async function leaveDecide(id,ok){const l=(DB.leaves||[]).find(x=>x.id===id);if(!l)return;await put("leaves",{...l,status:ok?"approved":"declined",decidedAt:new Date().toISOString()});
   if(ok){const ms=[];for(let d=l.from;d<=l.to;d=addD(d,1))DB.roster.filter(r=>r.workerId===l.workerId).forEach(r=>{if(rosterH(l.workerId,r.siteId,d)>0&&!mInfo(markOf(l.workerId,r.siteId,d)).by)ms.push({id:"m_"+l.workerId+"_"+r.siteId+"_"+d,workerId:l.workerId,siteId:r.siteId,date:d,month:d.slice(0,7),hours:0,rate:0,paid:false,paidAt:"",notes:JSON.stringify({x:1}),createdAt:new Date().toISOString(),kind:"mark"})});if(ms.length)await putMany("marks",ms)}
   closeSheet();render();toast(ok?"✓ Approved · marked as time off":"Declined")}
-function payWaitingHtml(){const ps=(DB.payreqs||[]).filter(p=>p.status==="sent"||p.status==="notreceived");if(!ps.length)return "";
+function payWaitingHtml(){if(!WAPP)return "";const ps=(DB.payreqs||[]).filter(p=>p.status==="sent"||p.status==="notreceived");if(!ps.length)return "";
   return `<div class="sec"><h2>Waiting to confirm · ${ps.length}</h2></div><div class="list">${ps.map(p=>`<div class="row">${av(W(p.workerId).name)}<div class="main"><div class="t1">${esc(W(p.workerId).name)} · ${money(p.amount)}</div><div class="t2" style="${p.status==="notreceived"?"color:var(--pay);font-weight:600":""}">${p.status==="notreceived"?"Says: not received":`Sent ${dayLabel(p.sentAt.slice(0,10))} · work ${rngLabel(p.from,p.to)}`}</div></div><button class="link" onclick="payReqMenu('${p.id}')">Options</button></div>`).join("")}</div><div class="hint">These count as not paid until the worker taps Received.</div>`}
 function payReqMenu(id){const p=(DB.payreqs||[]).find(x=>x.id===id);if(!p)return;showSheet(`<h3>${esc(W(p.workerId).name)} · ${money(p.amount)}</h3><div class="lead">Sent ${dayLabel(p.sentAt.slice(0,10))} · work ${rngLabel(p.from,p.to)}</div>
   <button class="btn" onclick="payReqManual('${id}')">They got it — mark paid</button><button class="btn ghost" style="color:var(--pay)" onclick="payReqCancel('${id}')">I didn't send it — cancel</button><button class="btn ghost" onclick="closeSheet()">Close</button>`)}
@@ -2934,7 +2935,7 @@ function payDupBar(){const on=prGroups().filter(x=>!PR.off.has(x.id)),ex=payExtr
   return `<div class="warn2"><b>⚠ ${plural(ex.length,"day")} would be paid twice (${money(amt)})</b><div>${ex.slice(0,4).map(x=>`${esc(W(x.e.workerId).name)} · ${dayLabel(x.e.date)} · ${x.why}`).join("<br>")}${ex.length>4?`<br>…and ${ex.length-4} more`:""}</div><button class="btn" style="margin-top:10px" onclick="payDupFix()">Remove the extra ${ex.length===1?"copy":"copies"}</button></div>`}
 async function payDupFix(){const on=prGroups().filter(x=>!PR.off.has(x.id)),ex=payExtras(on.flatMap(x=>x.es)).map(x=>x.e);if(!ex.length)return;const old=ex.map(e=>({...e}));await delMany("entries",ex.map(e=>e.id));render();toast(`✓ Removed ${ex.length} extra ${ex.length===1?"copy":"copies"}`,async()=>{await putMany("entries",old);render()})}
 async function doPayRun(){{const on0=prGroups().filter(x=>!PR.off.has(x.id)),ex=payExtras(on0.flatMap(x=>x.es));if(ex.length&&confirmBox(`${plural(ex.length,"day")} would be paid twice (${money(ex.reduce((a,x)=>a+wage(x.e),0))}). Remove the extra copies first?\n\nOK = remove them, Cancel = pay anyway`)){await payDupFix()}}
-  const today=todayD(),allN=prGroups().length,on0=prGroups().filter(x=>!PR.off.has(x.id)),onApp=on0.filter(x=>W(x.id).appOn&&online()),on=on0.filter(x=>!onApp.includes(x)),before=on.flatMap(x=>x.es.map(e=>({...e}))),rows=before.map(e=>({...e,paid:true,paidAt:today})),tot=rows.reduce((a,e)=>a+wage(e),0),totApp=onApp.reduce((a,x)=>a+x.amt,0);
+  const today=todayD(),allN=prGroups().length,on0=prGroups().filter(x=>!PR.off.has(x.id)),onApp=on0.filter(x=>WAPP&&W(x.id).appOn&&online()),on=on0.filter(x=>!onApp.includes(x)),before=on.flatMap(x=>x.es.map(e=>({...e}))),rows=before.map(e=>({...e,paid:true,paidAt:today})),tot=rows.reduce((a,e)=>a+wage(e),0),totApp=onApp.reduce((a,x)=>a+x.amt,0);
   if(!confirmBox(`${on.length?`Mark ${plural(on.length,"person")} as paid — ${money(tot)}`:""}${on.length&&onApp.length?"\n":""}${onApp.length?`Send ${money(totApp)} to ${plural(onApp.length,"person")} in the worker app — paid when they tap Received`:""}?`))return;
   if(onApp.length){const now=new Date().toISOString(),reqs=onApp.map(x=>{const ds=x.es.filter(e=>e.date).map(e=>e.date).sort();return {id:"pq_"+uid(),workerId:x.id,amount:Math.round(x.amt*100)/100,from:ds[0]||today,to:ds[ds.length-1]||today,entryIds:x.es.map(e=>e.id).join(","),sentAt:now,status:"sent",answeredAt:""}});await putMany("payreqs",reqs);if(!on.length){const per=PR.mode==="period",prevPT=payTo(),newTo=PR.to;if(per&&on0.length===allN)await setPayTo(newTo,prevPT||"");PR.off=new Set();if(per){PR.old=false;prPeriodInit()}render();toast(`✓ Sent to ${plural(onApp.length,"person")} · ${money(totApp)} · waiting for them to confirm`,async()=>{for(const q of reqs)await del("payreqs",q.id);if(per)prPeriodInit();render()});return}}
   const per=PR.mode==="period",prevPT=payTo(),newTo=PR.to,full=on.length===prGroups().length;await putMany("entries",rows);if(per&&full)await setPayTo(newTo,prevPT||"");PR.off=new Set();if(per){PR.old=false;prPeriodInit()}render();

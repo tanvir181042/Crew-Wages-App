@@ -69,7 +69,7 @@ const fh=h=>(Math.round(h*100)/100).toString();
 const tm=iso=>new Date(iso).toLocaleTimeString("en-AU",{hour:"numeric",minute:"2-digit"});
 // link: worker.html#u=<script url>&w=<worker id>
 (function(){const h=new URLSearchParams(location.hash.slice(1));if(h.get("u")&&h.get("w")){const c=LS.get("hz_w")||{};if(c.w!==h.get("w"))LS.set("hz_w",{u:h.get("u"),w:h.get("w")});}const c=LS.get("hz_w")||{};if(c.u&&c.w&&!location.hash)history.replaceState(null,"",location.pathname+"#u="+encodeURIComponent(c.u)+"&w="+encodeURIComponent(c.w))})();
-const WV="w3";async function wUpd(){try{const t=await(await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"})).text();const m=t.match(/const WV="([^"]+)"/);if(m&&m[1]!==WV)location.replace(location.pathname+"?u="+Date.now()+location.hash)}catch(e){}}
+const WV="w4";async function wUpd(){try{const t=await(await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"})).text();const m=t.match(/const WV="([^"]+)"/);if(m&&m[1]!==WV)location.replace(location.pathname+"?u="+Date.now()+location.hash)}catch(e){}}
 setTimeout(wUpd,1500);document.addEventListener("visibilitychange",()=>{if(!document.hidden)wUpd()});
 let C=LS.get("hz_w")||{},ME=LS.get("hz_me"),TAB="today",BUSY=false,TICK=null;
 if(!LS.get("hz_dev"))LS.set("hz_dev",Math.random().toString(36).slice(2)+Date.now().toString(36));
@@ -88,7 +88,8 @@ const ICON={
   ok:'<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>',
   bld:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#111214" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V8l7-5 7 5v13"/><path d="M10 21v-6h4v6"/></svg>'
 };
-function render(){
+const PAUSED=true;
+function render(){if(PAUSED){$("#app").innerHTML=`<h1>Hourza</h1><div class="card"><b>Coming soon</b><p class="sub">The Hourza worker app isn't open yet. Your manager will let you know when it's ready.</p></div>`;return}
   const A=$("#app");clearInterval(TICK);
   if(!C.u||!C.w){A.innerHTML=`<h1>Hourza</h1><div class="card"><b>Open your invite link</b><p class="sub">Ask your manager to send you your Hourza link, then open it on this phone.</p><p class="sub" style="margin-top:14px">Already have the link? Paste it here:</p><input id="lnk" placeholder="Paste link" style="width:100%;padding:12px;border:1px solid #ddd;border-radius:10px;font-size:16px;margin:6px 0 10px"><button class="btn" id="lgo" style="width:100%">Continue</button><p class="sub" id="lerr" style="color:#c0392b"></p></div>`;$("#lgo").onclick=()=>{const v=$("#lnk").value.trim(),i=v.indexOf("#");const h=new URLSearchParams(i<0?"":v.slice(i+1));if(!h.get("u")||!h.get("w")){$("#lerr").textContent="That link doesn't look right. Copy the full link from your manager's message.";return}C={u:h.get("u"),w:h.get("w")};LS.set("hz_w",C);history.replaceState(null,"",location.pathname+"#u="+encodeURIComponent(C.u)+"&w="+encodeURIComponent(C.w));render()};return}
   if(!C.t)return loginView(A);
@@ -209,10 +210,10 @@ async function endShift(){
   if(!confirm("End your shift now?"))return;if(BUSY)return;BUSY=true;toast("Ending shift…");
   const loc=await locate();try{ME=await api("wEnd",{device:DEV,...(loc.err?{}:loc)});LS.set("hz_me",ME);render();toast("✓ Shift ended — hours saved")}catch(e){toast(e.message)}BUSY=false;
 }
-async function seen(){if(!ME||!ME.open)return;const loc=await locate();if(!loc.err)api("wSeen",loc).catch(()=>{})}
+async function seen(){if(PAUSED||!ME||!ME.open)return;const loc=await locate();if(!loc.err)api("wSeen",loc).catch(()=>{})}
 async function load(){try{ME=await api("wMe");LS.set("hz_me",ME);render();seen()}catch(e){if(!C.t)render();else toast(e.message)}}
-document.addEventListener("visibilitychange",()=>{if(!document.hidden&&C.t)load()});
-render();if(C.t)load();
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&C.t&&!PAUSED)load()});
+render();if(C.t&&!PAUSED)load();
 </script>
 </body>
 </html>
